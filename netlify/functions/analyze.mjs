@@ -72,7 +72,8 @@ export default async (req) => {
 
   try {
     const payload = await analyze(mint);
-    cache.set(mint, { ts: Date.now(), payload });
+    const holdersOk = payload && payload.evidence && payload.evidence.onchain && payload.evidence.onchain.top10_holder_pct !== null;
+    if (holdersOk) cache.set(mint, { ts: Date.now(), payload });
     return json(payload);
   } catch (e) {
     const msg = String(e && e.message ? e.message : e);
@@ -194,7 +195,7 @@ async function analyze(mint) {
     description: ia.description ? String(ia.description).slice(0, 600) : null,
     websites: ia.websites || [],
     twitter: ia.twitter_handle || null,
-    gt_score: num(ia.gt_score),
+    gt_score: num(ia.gt_score) === null ? null : Math.round(num(ia.gt_score) * 10) / 10,
     coingecko_coin_id: (ia.coingecko_coin_id) || null,
     onchain: {
       decimals: mintInfo.decimals,
