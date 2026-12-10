@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MintCheck — a due-diligence agent for Solana tokens</title>
+<meta name="description" content="Paste any Solana token mint. MintCheck reads the chain and the market, then writes a grounded due-diligence memo where every figure names its source." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header>
+  <div class="wrap headrow">
+    <div class="brand"><span class="logo">◉</span> MintCheck</div>
+    <div class="tagline">a due-diligence agent for Solana tokens</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Paste a mint.<br/>Get the truth, with receipts.</h1>
+    <p class="sub">MintCheck reads the token's on-chain state through Solana RPC and its market through the
+    CoinGecko API, checks the classic rug signals, then writes a due-diligence memo where every number
+    names the data it came from.</p>
+    <form id="go" class="searchrow">
+      <input id="mint" type="text" spellcheck="false" autocomplete="off"
+        placeholder="Solana token mint address, e.g. JUPyiwrYJ…DvCN" />
+      <button type="submit" id="goBtn">Run the agent</button>
+    </form>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section id="status" class="status hidden">
+    <div class="spinner"></div><div id="statusText">Reading the mint account…</div>
+  </section>
+  <section id="error" class="error hidden"></section>
+  <section id="result" class="hidden"></section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> · On-chain data via Solana RPC</span>
+    <span class="muted">Research tool, not financial advice. Built for the CoinGecko × Superteam Long Tail hackathon.</span>
+  </div>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
