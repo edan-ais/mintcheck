@@ -24,16 +24,26 @@ const RPC_URLS = [process.env.SOLANA_RPC_URL, "https://api.mainnet-beta.solana.c
 async function rpc(method, params) {
   let lastErr = "rpc:unavailable";
   for (const url of RPC_URLS) {
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      const j = await res.json();
-      if (j.error) { lastErr = "rpc:" + (j.error.message || method); continue; }
-      return j.result;
-    } catch (e) { lastErr = "rpc:" + String(e && e.message ? e.message : e); }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+        const j = await res.json();
+        if (j.error) {
+          lastErr = "rpc:" + (j.error.message || method);
+          const transient = /too many requests|rate|429|-32429/i.test(String(j.error.message)) || j.error.code === 429;
+          if (transient && attempt < 2) { await new Promise(r => setTimeout(r, 600 * (attempt + 1))); continue; }
+          break;
+        }
+        return j.result;
+      } catch (e) {
+        lastErr = "rpc:" + String(e && e.message ? e.message : e);
+        if (attempt < 2) { await new Promise(r => setTimeout(r, 600 * (attempt + 1))); continue; }
+      }
+    }
   }
   throw new Error(lastErr);
 }
@@ -77,15 +87,22 @@ function json(obj, status = 200) {
 }
 
 async function analyze(mint) {
-  // 1) On-chain: mint account + largest holders (Solana RPC)
-  const info = await withTimeout(rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }]), 6000, "accountInfo");
+  // 1) On-chain: mint account + largest holders (Solana RPC), in parallel with CoinGecko
+  const infoP = withTimeout(rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }]), 6000, "accountInfo");
+  const largestP = withTimeout(rpc("getTokenLargestAccounts", [mint]), 9200, "largestAccounts");
+  const cgEarly = {
+    token: withTimeout(cg(`/onchain/networks/solana/tokens/${mint}`), 6000, "cg:token"),
+    info: withTimeout(cg(`/onchain/networks/solana/tokens/${mint}/info`), 6000, "cg:info"),
+    pools: withTimeout(cg(`/onchain/networks/solana/tokens/${mint}/pools`), 6000, "cg:pools"),
+  };
+  const info = await infoP;
   if (info.__error) throw new Error(info.__error.replace("timeout:", "rpc:"));
   const parsed = info && info.value && info.value.data && info.value.data.parsed;
   if (!parsed || parsed.type !== "mint") throw new Error("not a token mint");
   const mintInfo = parsed.info;
   const tokenProgram = info.value.owner === "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" ? "Token-2022" : "SPL Token";
 
-  const largest = await withTimeout(rpc("getTokenLargestAccounts", [mint]), 6000, "largestAccounts");
+  const largest = await largestP;
   const holdersAvailable = !largest.__error;
   const largestList = holdersAvailable ? (largest.value || []) : [];
   const supplyRaw = num(mintInfo.supply) || 0;
@@ -96,11 +113,7 @@ async function analyze(mint) {
   const top20Pct = holdersAvailable && supplyRaw > 0 ? Math.round((top20 / supplyRaw) * 1000) / 10 : null;
 
   // 2) Market data: CoinGecko onchain endpoints (GeckoTerminal), network = solana
-  const cgCalls = {
-    token: withTimeout(cg(`/onchain/networks/solana/tokens/${mint}`), 6000, "cg:token"),
-    info: withTimeout(cg(`/onchain/networks/solana/tokens/${mint}/info`), 6000, "cg:info"),
-    pools: withTimeout(cg(`/onchain/networks/solana/tokens/${mint}/pools`), 6000, "cg:pools"),
-  };
+  const cgCalls = cgEarly;
   const cgRes = {};
   for (const [k, p] of Object.entries(cgCalls)) cgRes[k] = await withTimeout(p, 6000, "cg:" + k);
   const cgToken = cgRes.token && !cgRes.token.__error ? cgRes.token : null;
